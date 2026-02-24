@@ -1,0 +1,70 @@
+const jwt = require("jsonwebtoken");
+const User = require('../Models/user.model');
+const { generateToken } = require('../utils/generateToken');
+
+// Login user
+const login = async (req, res) => {
+    try {
+        const { email, password } = req.body;
+
+        // Validate input
+        if (!email || !password) {
+            return res.status(400).json({
+                success: false,
+                message: 'Please provide username and password'
+            });
+        }
+        console.log("details", email, password);
+        
+        // Find user with password included
+        const user = await User.scope('withPassword').findOne({
+            where: { email: email.toLowerCase() }
+        });
+        
+        if (!user || !user.is_active) {
+            return res.status(401).json({
+                success: false,
+                message: 'Invalid credentials'
+            });
+        }
+        
+        // Check password
+        const isPasswordMatch = await user.comparePassword(password);
+
+        if (!isPasswordMatch) {
+            return res.status(401).json({
+                success: false,
+                message: 'Invalid credentials'
+            });
+        }
+
+        // Update last login
+        await user.update({ last_login: new Date() });
+
+        const token = generateToken(user.id, user.role);
+
+        res.status(200).json({
+            success: true,
+            message: 'Login successful',
+            data: {
+                user: {
+                    id: user.id,
+                    username: user.username,
+                    email: user.email,
+                    fullName: user.full_name,
+                    role: user.role,
+                    isVerified: user.is_verified
+                },
+                token
+            }
+        });
+    } catch (error) {
+        console.log(error);
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+module.exports = { login };
